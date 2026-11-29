@@ -2,7 +2,7 @@
 # 和浏览器半片（右侧栏的「远程操控」标签页）。
 - insert:
     - id: phone-remote
-      name: '@local/dsh-phone-remote'
+      name: '@local/dsh-device-fleet'
       config:
         # adb 可执行文件绝对路径；留空会自动探测常见位置（含 Android SDK / PATH）。
         adbPath: ''

@@ -23,7 +23,7 @@ import httpsMod from 'node:https'
 
 const pexec = promisify(execFile)
 
-export const name = 'dsh-phone-remote'
+export const name = 'dsh-device-fleet'
 export const inject = ['webServer', 'connection']
 
 const PREFIX = '/api/phone-remote'

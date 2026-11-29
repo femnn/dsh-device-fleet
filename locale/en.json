@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "Remote control",
-    "description": "A right-sidebar console for Android phones and TVs: auto-discovery over wireless ADB (no manual IP), live screen view, tappable system keys, text input, AI control that lets a multimodal model look at the screen and act on its own, computer-to-device casting, device-to-device relaying, file transfer and APK install; plus phone_* tools for the Agent.",
+    "title": "Device Fleet",
+    "description": "Multi-device remote control in the right sidebar for Android phones, glasses and TVs: wireless ADB auto-discovery, a live screen you can tap, long-press and swipe, a scrcpy-based smooth window, a pop-out second screen, per-device key buttons with screen-off/wake, an address chip showing the version and copying the IP:port on click, AI control that lets a multimodal model look at the screen, casting, file transfer and APK install; plus a set of phone_* tools for the Agent.",
     "detail": "docs/DETAIL.md"
   }
 }

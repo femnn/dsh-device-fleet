@@ -6,13 +6,13 @@
 // - 添加设备：配对码 / 扫二维码图片或摄像头 / 自动发现 三种方式。
 // - 一句话操控手机由宿主注册的 phone_* Agent 工具完成，面板只是手动兜底。
 window.__ModuleLoader__.load({
-  id: '@local/dsh-phone-remote',
+  id: '@local/dsh-device-fleet',
   factory(require) {
     const React = require('react')
     const h = React.createElement
     const { useState, useEffect, useCallback, useRef, useMemo } = React
 
-    const PHONE_ID = '@local/dsh-phone-remote'
+    const PHONE_ID = '@local/dsh-device-fleet'
     const PHONE_KIND = 'phoneRemote'
     const API = '/api/phone-remote'
 
