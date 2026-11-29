@@ -943,6 +943,8 @@ window.__ModuleLoader__.load({
         return onlineDevices[0] || null
       }, [devices, targetKey, active, onlineDevices])
       const targetId = targetDevice ? (targetDevice.key || targetDevice.serial) : ''
+      // curOnline 提前到这里：controlBody 里（地址芯片、按键）要用，晚定义会 TDZ 崩掉整个面板。
+      const curOnline = Boolean(targetDevice && targetDevice.state === 'device')
       const targetLabel = targetDevice ? (targetDevice.name || targetDevice.model || targetDevice.key) : ''
       // 切换设备时，自动打开它真实的默认目录（眼镜→/sdcard/RKDwnload，其它→Download/RemoteControl）。
       const targetKind = targetDevice ? (targetDevice.kind || (/glasses|rg[_-]?glasses|rokid|yodaos/i.test((targetDevice.model || '') + ' ' + (targetDevice.name || '')) ? 'glasses' : /tv|电视|盒子|box|mitv/i.test((targetDevice.model || '') + ' ' + (targetDevice.name || '')) ? 'tv' : 'phone')) : 'phone'
@@ -1413,7 +1415,6 @@ window.__ModuleLoader__.load({
       )
 
       // ===== Pinky 式布局：左设备列表 / 中实时画面 / 右操作 =====
-      const curOnline = Boolean(targetDevice && targetDevice.state === 'device')
       const keOn = Boolean(targetDevice && keepAwakeList.includes(targetDevice.serial))
 
       // 左侧设备列表：只选设备，不带串流按钮，窄一些。
