@@ -269,6 +269,7 @@ export function apply(ctx, config) {
   // id 优先用 adb 的序列号，其次用 IP。
   let roster = {}
   const batteryCache = new Map()   // serial -> {at, val:{level,charging}}（15 秒缓存）
+  const versionCache = new Map()   // serial -> {at, val:'Android 16'}（5 分钟缓存）
   const usableCache = new Map()    // serial -> {at, ok}（设备命令可用性短缓存）
   // 每台设备只允许一个串流：设备端的 screenrecord 只能有一个，
   // 多个会互相抢视频编码器 → 画面卡顿甚至设备卡死。
@@ -811,6 +812,14 @@ export function apply(ctx, config) {
         lastSeen: entry.updatedAt || 0,
       })
     }
+    // 离线设备也带上 IP，方便把地址交给别的软件；优先用 mDNS 里现查到的。
+    let mdnsIdx = null
+    try { mdnsIdx = await mdnsIpIndex() } catch { mdnsIdx = null }
+    for (const d of merged.values()) {
+      if (!d.online || !d.ip) {
+        try { const guess = mdnsIdx && mdnsIdx.get(deviceKey(d.serial)); if (guess) d.ip = guess } catch { /* ignore */ }
+      }
+    }
     const finalDevices = [...merged.values()].sort((a, b) => Number(b.online) - Number(a.online) || String(a.name || a.key).localeCompare(String(b.name || b.key)))
     // 给在线设备补电量（缓存 15 秒，避免每次 status 都跑 dumpsys battery）。
     const nowBat = Date.now()
@@ -827,6 +836,18 @@ export function apply(ctx, config) {
         batteryCache.set(d.serial, { at: nowBat, val })
         d.battery = val
       } catch { /* ignore */ }
+    }
+    // 给设备补 Android 版本（面板默认显示版本号，点一下才显示 IP）。同样做缓存，闲置时省 adb 往返。
+    for (const d of finalDevices) {
+      const c = versionCache.get(d.serial)
+      if (!d.online) { d.version = (c && c.val) || ''; continue }
+      if (c && nowBat - c.at < 300000) { d.version = c.val; continue }
+      try {
+        const r = await adb(withTarget(['shell', 'getprop', 'ro.build.version.release'], d.serial), { timeout: 6000 })
+        const v = String(r.stdout || '').trim()
+        d.version = v ? `Android ${v}` : ''
+        versionCache.set(d.serial, { at: nowBat, val: d.version })
+      } catch { d.version = '' }
     }
     return { adbPath: bin, adbFound: Boolean(bin), devices: finalDevices.map((d) => ({ ...d, kind: deviceKind(d) })), active, notes: watchNotes(), keepAwake: [...watcher.keepAwake] }
   }

@@ -1266,13 +1266,52 @@ window.__ModuleLoader__.load({
               ),
             )
 
+      // ---- 设备地址芯片：默认显示版本号，点一下变成 IP:端口 并复制到剪贴板 ----
+      const [addrShown, setAddrShown] = useState({ ip: false })
+      const isSock = (v) => /^\d{1,3}(\.\d{1,3}){3}:\d+$/.test(String(v || '').trim())
+      const isIp = (v) => /^\d{1,3}(\.\d{1,3}){3}$/.test(String(v || '').trim())
+      const devAddr = !targetDevice ? '' : (isSock(targetDevice.serialDev) ? String(targetDevice.serialDev).trim()
+        : isSock(targetDevice.serial) ? String(targetDevice.serial).trim()
+        : isSock(targetDevice.ip) ? String(targetDevice.ip).trim()
+        : isIp(targetDevice.ip) ? String(targetDevice.ip).trim()
+        : isIp(targetDevice.key) ? String(targetDevice.key).trim() : '')
+      const devVer = targetDevice ? (targetDevice.version || '') : ''
+      const copyText = (text) => {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).catch(() => {}); return true }
+          const ta = document.createElement('textarea')
+          ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'
+          document.body.appendChild(ta); ta.select()
+          const ok = document.execCommand('copy')
+          document.body.removeChild(ta)
+          return ok
+        } catch { return false }
+      }
+      const toggleAddr = () => {
+        if (!devAddr) { note('err', '这台设备还没拿到地址（离线或 mDNS 未广播）'); return }
+        const next = !addrShown.ip
+        setAddrShown({ ip: next })
+        if (!next) return
+        copyText(devAddr)
+        note('ok', `已复制：${devAddr}`)
+      }
+
       const controlBody = h('div', null,
         targetPicker,
         h('div', { style: { margin: '2px 0 6px', padding: '8px 10px', border: `1px solid ${C.border3}`, borderRadius: 8, background: C.layer, fontSize: 11.5, color: C.text2, lineHeight: 1.6 } },
           h('div', { style: { fontWeight: 600, color: C.text, marginBottom: 2 } }, '👆 在上方画面里直接操控'),
           isTv ? '触控板两指滑动 / 按住拖动 = 上下左右方向键；点击 = 确定。' : '触控板两指滑动 / 按住拖动 = 画面内滑动；点击 = 点按。',
         ),
-        h('div', { style: S.section }, '功能按键'),
+        h('div', { style: { ...S.section, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 } },
+          h('span', { style: { flex: '0 0 auto' } }, '功能按键'),
+          curOnline && (addrShown.ip ? devAddr : devVer)
+            ? h('button', {
+                style: { marginLeft: 'auto', flex: '0 1 auto', minWidth: 0, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', height: 22, padding: '0 8px', borderRadius: 6, border: `1px solid ${C.border3}`, background: addrShown.ip ? 'rgba(43,108,255,0.10)' : C.layer, color: addrShown.ip ? C.primary : C.text2, fontFamily: 'ui-monospace,SFMono-Regular,Menlo,monospace', fontSize: 10.5, cursor: 'pointer' },
+                title: addrShown.ip ? (devAddr + '（已复制，点一下切回版本号）') : ('点击显示并复制地址' + (devVer ? '；当前 ' + devVer : '')),
+                onClick: toggleAddr,
+              }, addrShown.ip ? devAddr : (devVer || '查看地址'))
+            : null,
+        ),
         h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 } },
           ...(curKind === 'tv'
             ? [keyBtn('back', 'back', '返回'), keyBtn('home', 'home', '主菜单')]
