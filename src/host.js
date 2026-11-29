@@ -269,7 +269,6 @@ export function apply(ctx, config) {
   // id 优先用 adb 的序列号，其次用 IP。
   let roster = {}
   const batteryCache = new Map()   // serial -> {at, val:{level,charging}}（15 秒缓存）
-  const versionCache = new Map()   // serial -> {at, val:'Android 16'}（5 分钟缓存）
   const usableCache = new Map()    // serial -> {at, ok}（设备命令可用性短缓存）
   // 每台设备只允许一个串流：设备端的 screenrecord 只能有一个，
   // 多个会互相抢视频编码器 → 画面卡顿甚至设备卡死。
@@ -837,19 +836,7 @@ export function apply(ctx, config) {
         d.battery = val
       } catch { /* ignore */ }
     }
-    // 给设备补 Android 版本（面板默认显示版本号，点一下才显示 IP）。同样做缓存，闲置时省 adb 往返。
-    for (const d of finalDevices) {
-      const c = versionCache.get(d.serial)
-      if (!d.online) { d.version = (c && c.val) || ''; continue }
-      if (c && nowBat - c.at < 300000) { d.version = c.val; continue }
-      try {
-        const r = await adb(withTarget(['shell', 'getprop', 'ro.build.version.release'], d.serial), { timeout: 6000 })
-        const v = String(r.stdout || '').trim()
-        d.version = v ? `Android ${v}` : ''
-        versionCache.set(d.serial, { at: nowBat, val: d.version })
-      } catch { d.version = '' }
-    }
-    return { adbPath: bin, adbFound: Boolean(bin), devices: finalDevices.map((d) => ({ ...d, kind: deviceKind(d) })), active, notes: watchNotes(), keepAwake: [...watcher.keepAwake] }
+    return { adbPath: bin, adbFound: Boolean(bin), devices: finalDevices.map((d) => ({ ...d, kind: deviceKind(d) })), active, notes: watchNotes(), keepAwake: [...watcher.keepAwake], pluginVersion: PLUGIN_VERSION }
   }
 
   async function discover() {
@@ -1432,6 +1419,14 @@ export function apply(ctx, config) {
    */
   // ---- scrcpy 流畅投屏：用打包在插件里的 scrcpy 客户端，开一个硬件解码的低延迟窗口（Pinky 级流畅、可鼠标键盘直接操控）----
   const __binDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin')
+  // 插件自身版本号（面板「功能按键」右侧默认显示它，点一下换成设备 IP:端口）。
+  const PLUGIN_VERSION = (() => {
+    try {
+      const raw = readFileSync(join(__binDir, '..', 'package.json'), 'utf8')
+      const v = String(JSON.parse(raw).version || '').trim()
+      return v ? `v${v.replace(/^v/i, '')}` : ''
+    } catch { return '' }
+  })()
   let scrcpyChild = null
   function resolveScrcpyBin() {
     const c = join(__binDir, 'scrcpy')

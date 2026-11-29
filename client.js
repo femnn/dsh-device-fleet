@@ -259,6 +259,7 @@ window.__ModuleLoader__.load({
       const [devices, setDevices] = useState([])
       const [active, setActive] = useState(null)
       const [adbFound, setAdbFound] = useState(true)
+      const [pluginVer, setPluginVer] = useState('')   // 插件自身版本号（由 host 下发）
       const [addr, setAddr] = useState('')
       const [addTab, setAddTab] = useState('pair')
       const [pairAddr, setPairAddr] = useState('')
@@ -340,6 +341,7 @@ window.__ModuleLoader__.load({
           setActive(s.active || null)
           setNotes(s.notes || [])
           setKeepAwakeList(s.keepAwake || [])
+          if (s.pluginVersion) setPluginVer(s.pluginVersion)
         } catch (e) { note('err', t('msg.requestFailed') + '：' + e.message) }
       }, [api])
       useEffect(() => { loadDevices() }, [loadDevices])
@@ -358,6 +360,7 @@ window.__ModuleLoader__.load({
             setDevices(s.devices || [])
             setActive(s.active || null)
             setNotes(s.notes || [])
+            if (s.pluginVersion) setPluginVer(s.pluginVersion)
           } catch { /* 轮询失败静默 */ } finally { inFlight = false }
         }
         tick()
@@ -1277,7 +1280,7 @@ window.__ModuleLoader__.load({
         : isSock(targetDevice.ip) ? String(targetDevice.ip).trim()
         : isIp(targetDevice.ip) ? String(targetDevice.ip).trim()
         : isIp(targetDevice.key) ? String(targetDevice.key).trim() : '')
-      const devVer = targetDevice ? (targetDevice.version || '') : ''
+      const devVer = pluginVer   // 芯片默认显示插件版本号（如 v1.0.3）
       const copyText = (text) => {
         try {
           if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).catch(() => {}); return true }
@@ -1306,12 +1309,12 @@ window.__ModuleLoader__.load({
         ),
         h('div', { style: { ...S.section, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 } },
           h('span', { style: { flex: '0 0 auto' } }, '功能按键'),
-          curOnline && (addrShown.ip ? devAddr : devVer)
+          (addrShown.ip ? Boolean(devAddr) : Boolean(devVer))
             ? h('button', {
                 style: { marginLeft: 'auto', flex: '0 1 auto', minWidth: 0, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', height: 22, padding: '0 8px', borderRadius: 6, border: `1px solid ${C.border3}`, background: addrShown.ip ? 'rgba(43,108,255,0.10)' : C.layer, color: addrShown.ip ? C.primary : C.text2, fontFamily: 'ui-monospace,SFMono-Regular,Menlo,monospace', fontSize: 10.5, cursor: 'pointer' },
-                title: addrShown.ip ? (devAddr + '（已复制，点一下切回版本号）') : ('点击显示并复制地址' + (devVer ? '；当前 ' + devVer : '')),
+                title: addrShown.ip ? (devAddr + '（已复制到剪贴板，点一下切回版本号）') : ('点击查看 ip 并复制到剪贴板' + (devAddr ? '：' + devAddr : '')),
                 onClick: toggleAddr,
-              }, addrShown.ip ? devAddr : (devVer || '查看地址'))
+              }, addrShown.ip ? devAddr : `${devVer}（点击查看ip）`)
             : null,
         ),
         h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 } },
