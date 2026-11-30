@@ -2041,6 +2041,37 @@ export function apply(ctx, config) {
   }
 
   /** 真实长按：按下→保持→抬起（input swipe 同点是点击，不会长按，所以用 motionevent）。 */
+  // ---- 眼镜镜腿触控板：真实设备 "ROKID,PSOC-TP-R"，发 KEY 事件(和硬件一致) ----
+  const tpCache = new Map()   // serial -> /dev/input/eventN
+  const GLASSES_KEY = { left: 105, right: 106, up: 103, down: 108, enter: 28, back: 158 }
+  async function glassesTouchpadEvent(t) {
+    const c = tpCache.get(t)
+    if (c) return c
+    const r = await adb(withTarget(['shell', 'getevent', '-pl'], t), { timeout: 9000 }).catch(() => null)
+    const s = (r && r.stdout) || ''
+    const re = /add device \d+:\s*(\/dev\/input\/event\d+)\s*\n\s*name:\s*"([^"]*)"/g
+    let m, hit = ''
+    while ((m = re.exec(s))) { if (/PSOC-TP|ROKID/i.test(m[2])) { hit = m[1]; break } }
+    if (hit) tpCache.set(t, hit)
+    return hit
+  }
+  /** 给眼镜触控板发真实 KEY 事件：dir=left/right/up/down/enter/back，重复 steps 次。*/
+  async function glassesKey(device, dir, steps) {
+    const t = await resolveTarget(device)
+    if (!t) throw Object.assign(new Error('还没有连接设备'), { status: 409 })
+    const code = GLASSES_KEY[dir]
+    if (!code) throw Object.assign(new Error('未知方向：' + dir), { status: 400 })
+    const ev = await glassesTouchpadEvent(t)
+    if (!ev) throw Object.assign(new Error('没找到眼镜触控板设备(ROKID,PSOC-TP-R)'), { status: 500 })
+    const n = Math.max(1, Math.min(10, Number(steps) || 1))
+    const parts = []
+    for (let i = 0; i < n; i++) {
+      parts.push(`sendevent ${ev} 1 ${code} 1`, `sendevent ${ev} 0 0 0`, `sendevent ${ev} 1 ${code} 0`, `sendevent ${ev} 0 0 0`, 'sleep 0.06')
+    }
+    await adb(withTarget(['shell', parts.join('; ')], t), { timeout: 20000 })
+    return { device: t, dir, steps: n, ev }
+  }
+
   async function longPressFrac(device, fx, fy, ms) {
     const t = await resolveTarget(device)
     if (!t) throw Object.assign(new Error('还没有连接设备'), { status: 409 })
@@ -3037,6 +3068,7 @@ function fullscr(){ try{ if(document.fullscreenElement) document.exitFullscreen(
     if (path === '/tapfrac') { const b = await readJson(req); return ok(res, await tapFrac(b.device, b.fx, b.fy)) }
     if (path === '/swipefrac') { const b = await readJson(req); return ok(res, await swipeFrac(b.device, b.fx1, b.fy1, b.fx2, b.fy2, b.ms)) }
     if (path === '/longpressfrac') { const b = await readJson(req); return ok(res, await longPressFrac(b.device, b.fx, b.fy, b.ms)) }
+    if (path === '/glasses-key') { const b = await readJson(req); return ok(res, await glassesKey(b.device, b.dir, b.steps)) }
     if (path === '/ai') { const b = await readJson(req); return ok(res, await aiControl(b.device, b.text)) }
     if (path === '/bridge') { const b = await readJson(req); return ok(res, await bridgeStream(b.from, b.to, b.opts)) }
     if (path === '/pcstream') { const b = await readJson(req); return ok(res, await pcStreamTo(b.device, b.opts)) }

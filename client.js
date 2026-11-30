@@ -724,6 +724,9 @@ window.__ModuleLoader__.load({
         catch (e) { note('err', e.message) } finally { setBusy('') }
       }
       const suppressClickRef = useRef(false)
+      const lastActRef = useRef(0)
+      const isGlass = () => Boolean(targetDevice && targetDevice.kind === 'glasses')
+      const glassKey = async (dir, steps) => { try { await api('/glasses-key', { device: targetId, dir, steps }) } catch (err) { note('err', err.message) } }
       const doTapFrac = async (e) => {
         if (!targetDevice || targetDevice.state !== 'device') return
         if (suppressClickRef.current) { suppressClickRef.current = false; return }
@@ -732,7 +735,14 @@ window.__ModuleLoader__.load({
         const fy = (e.clientY - rect.top) / rect.height
         if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return
         setTapPing({ x: e.clientX - rect.left, y: e.clientY - rect.top, t: Date.now() })
-        try { await api('/tapfrac', { device: targetId, fx, fy }) } catch (err) { note('err', err.message) }
+        if (isGlass()) {
+          // 眼镜没有触摸屏：点画面 = 触控板「确定」(KEY_ENTER)
+          if (Date.now() - lastActRef.current < 300) { setTimeout(() => setTapPing(null), 400); return }
+          lastActRef.current = Date.now()
+          await glassKey('enter', 1)
+        } else {
+          try { await api('/tapfrac', { device: targetId, fx, fy }) } catch (err) { note('err', err.message) }
+        }
         setTimeout(() => setTapPing(null), 500)
       }
       // 在串流画面上按住左右/上下拖动 → 真实滑动（像 Pinky 一样直接划）。
@@ -764,9 +774,10 @@ window.__ModuleLoader__.load({
           const held = Date.now() - d.t0
           const kind = targetDevice && targetDevice.kind
           if (held >= 600) {
-            // 按住不动 → 长按（触摸设备=同点长按700ms；电视=长按确定）
+            // 按住不动 → 长按（触摸设备=同点长按700ms；电视=长按确定；眼镜=确定）
             suppressClickRef.current = true
             if (kind === 'tv') { try { await api('/input', { kind: 'key', name: 'longOk', device: targetId }) } catch (err) { note('err', err.message) } }
+            else if (kind === 'glasses') { lastActRef.current = Date.now(); await glassKey('enter', 1) }
             else {
               const rect = d.rect
               const fx = (d.x0 - rect.left) / rect.width
@@ -787,8 +798,18 @@ window.__ModuleLoader__.load({
         const dx = d.x1 - d.x0, dy = d.y1 - d.y0
         setTimeout(() => setTapPing(null), 350)
         setTimeout(() => { suppressClickRef.current = false }, 800)
-        // 电视这类用方向键的设备：拖动 = 上/下/左/右 方向键（触摸滑动对它无效）。
         const kind = targetDevice && targetDevice.kind
+        // 眼镜：拖动 = 给镜腿触控板发真实 KEY 方向（启动器才会走「第二层」内容区，而不是上层轮播）
+        if (kind === 'glasses') {
+          const dist = Math.hypot(dx, dy)
+          const steps = Math.max(1, Math.min(8, Math.round(dist / 35)))
+          const horiz = Math.abs(dx) > Math.abs(dy)
+          const dir = horiz ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up')
+          lastActRef.current = Date.now()
+          await glassKey(dir, steps)
+          return
+        }
+        // 电视这类用方向键的设备：拖动 = 上/下/左/右 方向键（触摸滑动对它无效）。
         if (kind === 'tv') {
           const dist = Math.hypot(dx, dy)
           const steps = Math.max(1, Math.min(8, Math.round(dist / 45)))
@@ -823,7 +844,13 @@ window.__ModuleLoader__.load({
         try {
           const kind = targetDevice.kind
           const horiz = Math.abs(x) > Math.abs(y)
-          if (kind === 'tv') {
+          if (kind === 'glasses') {
+            // 眼镜：滚轮/两指 → 镜腿触控板真实 KEY 方向（走内容区第二层）
+            const dist = horiz ? Math.abs(x) : Math.abs(y)
+            const steps = Math.max(1, Math.min(6, Math.round(dist / 120)))
+            const dir = horiz ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up')
+            await api('/glasses-key', { device: targetId, dir, steps }).catch(() => {})
+          } else if (kind === 'tv') {
             const dist = horiz ? Math.abs(x) : Math.abs(y)
             const steps = Math.max(1, Math.min(5, Math.round(dist / 90)))
             const name = horiz ? (x > 0 ? 'dpadRight' : 'dpadLeft') : (y > 0 ? 'dpadDown' : 'dpadUp')
