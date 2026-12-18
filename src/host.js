@@ -2809,7 +2809,9 @@ img{max-width:100%;max-height:100%;object-fit:contain}</style></head>
     if (headsetFix) {
       const eyeW = 2080, eyeH = 2176
       th = Math.round(tw * eyeH / eyeW)
-      headsetFilter = `crop=iw/2:ih:0:0,scale=${tw}:${th},transpose=1`
+      // 实测（用真实 screenrecord 流验证）：必须「先转正、再裁一半」。
+      // 顺序反了（先裁后转）会得到斜的/倒的画面。
+      headsetFilter = `transpose=2,crop=iw/2:ih:0:0,scale=${tw}:${th}`
     }
 
     // ---- 每台设备一个「采集中心」(hub)，多个查看者共享同一批帧 ----
