@@ -311,6 +311,8 @@ export function apply(ctx, config) {
   /** 判断设备类型：glasses / tv / tablet / phone，用于列表图标与操控面板适配。 */
   function deviceKind(d) {
     const s = `${(d && d.model) || ''} ${(d && d.name) || ''} ${(d && d.product) || ''}`.toLowerCase()
+    // 双目 VR/MR 头显（Pico / Quest 这类）：画面是左右眼并排，需要裁一只眼 + 转正
+    if (/\bpico\b|pico|b3110|swan|quest|oculus|vive\s?focus|\bvr\b|头显|xr\s*headset/.test(s)) return 'headset'
     if (/glasses|rg[_-]?glasses|rokid|yodaos|ar\s*lite|ar\s*studio/.test(s)) return 'glasses'
     if (/tv|电视|盒子|box|mitv|投影|projector/.test(s)) return 'tv'
     if (/watch|手表|腕表|智能表|wear\s?os|smartwatch/.test(s)) return 'watch'
@@ -2783,13 +2785,31 @@ img{max-width:100%;max-height:100%;object-fit:contain}</style></head>
     }
     try { const [w, h] = size.split('x').map(Number); tw = w; th = h } catch { /* ignore */ }
 
+    // ---- 双目头显（Pico/Quest 等）：左右眼并排 + 画面倒置 ----
+    // 只保留一只眼、再转正，否则面板里是「两个重复的倒画面」。
+    // 判一下是不是双目头显（Pico/Quest 这类）：画面左右眼并排且整体倒置。
+    let kindOfDevice = 'phone'
+    try {
+      const k = await adb(withTarget(['shell', 'getprop', 'ro.product.model'], serial), { timeout: 6000 })
+      kindOfDevice = deviceKind({ model: (k.stdout || '').trim(), name: '', product: '' })
+    } catch { /* ignore */ }
+    const headsetFix = kindOfDevice === 'headset'
+    // 头显：裁左眼(iw/2) → 缩到目标 → 旋转 270° 转正。
+    // 单眼是竖长的(2080x2176)，所以目标尺寸按竖屏算，旋转后宽高互换。
+    let headsetFilter = ''
+    if (headsetFix) {
+      const eyeW = 2080, eyeH = 2176
+      th = Math.round(tw * eyeH / eyeW)
+      headsetFilter = `crop=iw/2:ih:0:0,scale=${tw}:${th},transpose=1`
+    }
+
     // ---- 每台设备一个「采集中心」(hub)，多个查看者共享同一批帧 ----
     // 设备端 screenrecord 同时只能有一个，多开会抢视频编码器 → 画面卡/黑屏/设备卡死。
     let hub = liveHubs.get(serial)
     if (!hub) {
       hub = { res: new Set(), stop: false, child: null, lastFrame: null, lastFrameAt: 0, started: false, shotMode: false }
       liveHubs.set(serial, hub)
-      startLiveHub(serial, hub, { bin, ffmpeg, size, tw, th, quality })
+      startLiveHub(serial, hub, { bin, ffmpeg, size, tw, th, quality, headsetFilter })
     }
     res.writeHead(200, {
       'content-type': 'multipart/x-mixed-replace; boundary=ffmpeg',
@@ -2828,7 +2848,7 @@ img{max-width:100%;max-height:100%;object-fit:contain}</style></head>
 
   /** 采集中心的循环：只跑一个 screenrecord，把帧分发给所有查看者。 */
   function startLiveHub(serial, hub, o) {
-    const { bin, ffmpeg, size, tw, th, quality } = o
+    const { bin, ffmpeg, size, tw, th, quality, headsetFilter } = o
     const killDeviceScreenrecord = () => adb(withTarget([
       'shell', 'pkill -9 screenrecord 2>/dev/null; pkill -9 -f "screenrecord --output-format" 2>/dev/null || true',
     ], serial), { timeout: 6000 }).catch(() => {})
@@ -2907,7 +2927,7 @@ img{max-width:100%;max-height:100%;object-fit:contain}</style></head>
     const runScreenrecord = () => new Promise((resolve) => {
       if (hub.stop) { resolve(0); return }
       const cmd = `"${bin}" -s "${serial}" exec-out screenrecord --output-format=h264 --time-limit 40 --size ${size} - | ` +
-        `"${ffmpeg}" -hide_banner -loglevel error -use_wallclock_as_timestamps 1 -f h264 -i pipe:0 -vf fps=10 -c:v mjpeg -q:v ${quality} -flush_packets 1 -f mpjpeg -`
+        `"${ffmpeg}" -hide_banner -loglevel error -use_wallclock_as_timestamps 1 -f h264 -i pipe:0 -vf "${headsetFilter ? headsetFilter + ',fps=10' : 'fps=10'}" -c:v mjpeg -q:v ${quality} -flush_packets 1 -f mpjpeg -`
       let finished = false
       let guard = null
       const done = () => { if (!finished) { finished = true; if (guard) clearTimeout(guard); hub.child = null; resolve(1) } }

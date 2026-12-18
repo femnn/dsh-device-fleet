@@ -886,7 +886,7 @@ window.__ModuleLoader__.load({
       const popWinRef = useRef(null)
       const popDragRef = useRef(null)
       const POP_KEY = 'dsh-phone-remote-pop-geom'
-      const popAr = () => (liveAspect > 0 ? liveAspect : (isGlasses || isWatch ? 1 : isTv ? 16 / 9 : 9 / 16))
+      const popAr = () => (liveAspect > 0 ? liveAspect : (isGlasses || isWatch ? 1 : isTv ? 16 / 9 : isHeadset ? 9 / 16 : 9 / 16))
       const readPopSaved = (dk) => { try { const v = JSON.parse((window.localStorage && localStorage.getItem(POP_KEY + '::' + (dk || ''))) || 'null'); if (v && v.w > 120 && v.h > 120) return v } catch (e) { /* ignore */ } return null }
       const savePop = (p, dk) => { try { if (window.localStorage && p) localStorage.setItem(POP_KEY + '::' + (dk || ''), JSON.stringify({ x: p.x, y: p.y, w: p.w, h: p.h })) } catch (e) { /* ignore */ } }
       const setPopSizeByH = (hgt) => setPop((p) => { if (!p) return p; const w = Math.max(200, Math.round(hgt * popAr())); const np = { ...p, w, h: hgt }; savePop(np, targetId); return np })
@@ -1263,6 +1263,7 @@ window.__ModuleLoader__.load({
       const isTv = curKind === 'tv'
       const isGlasses = curKind === 'glasses'
       const isWatch = curKind === 'watch'
+      const isHeadset = curKind === 'headset'   // Pico/Quest 这类双目头显（服务端已裁单眼+转正）
       const keysBlock = isGlasses
         ? h('div', null,
             h('div', { style: S.section }, '镜腿操作'),
@@ -1486,7 +1487,7 @@ window.__ModuleLoader__.load({
         h('button', { style: { ...S.ghost(disabled), width: '100%', marginTop: 6, height: 26, fontSize: 11, padding: 0 }, onClick: () => setDrawer('connect') }, '+ 连接'),
       )
 
-      const aspect = liveAspect > 0 ? liveAspect : (isGlasses || isWatch ? 1 : isTv ? 16 / 9 : 9 / 16)      // 画面固定小尺寸：保证下方控制板一屏能看全，不用滚动。
+      const aspect = liveAspect > 0 ? liveAspect : (isGlasses || isWatch ? 1 : isTv ? 16 / 9 : 9 / 16)   // 头显裁单眼后也是竖屏 9/16      // 画面固定小尺寸：保证下方控制板一屏能看全，不用滚动。
       const liveMaxW = isGlasses ? 220 : isWatch ? 168 : isTv ? 320 : 132
       const liveMaxH = isGlasses ? 220 : isWatch ? 168 : isTv ? 180 : 220
       const livePane = !curOnline
