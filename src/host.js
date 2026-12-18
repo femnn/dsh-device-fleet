@@ -1278,7 +1278,10 @@ export function apply(ctx, config) {
       // 配合 reconnectGlasses 的扫网段，实现「重启后自动连回来」。每台只设一次。
       for (const d of raw) {
         if (d.state !== 'device') continue
-        if (!/glasses|rg[_-]?glasses|rokid|yodaos/i.test(d.model || '')) continue
+        // 眼镜 + 头显（Pico 等）都走 adb tcpip，连上后尽量持久化端口
+        const isGlassesOrHeadset = /glasses|rg[_-]?glasses|rokid|yodaos/i.test(d.model || '')
+          || deviceKind({ model: d.model, name: d.name, product: '' }) === 'headset'
+        if (!isGlassesOrHeadset) continue
         if (watcher.glassesPersist.has(d.serial)) continue
         watcher.glassesPersist.add(d.serial)
         adb(withTarget(['shell', 'setprop service.adb.tcp.port 5555; setprop persist.adb.tcp.port 5555'], d.serial), { timeout: 8000 }).catch(() => {})
@@ -1303,20 +1306,26 @@ export function apply(ctx, config) {
    * 换 WiFi/换网段后 IP 会变。这里记住「曾经连过的眼镜」，一旦它离线，
    * 就扫当前网段的 5555 端口，逐个 adb connect，用 model 认出眼镜并接管。
    */
+  // 走 adb tcpip、不广播 mDNS 的设备（眼镜 + 双目头显）：换网络后只能靠扫网段找回。
+  const isTcpipDevice = (model, name) => {
+    const s2 = `${model || ''} ${name || ''}`
+    if (/glasses|rg[_-]?glasses|rokid|yodaos/i.test(s2)) return true
+    return deviceKind({ model: model || '', name: name || '', product: '' }) === 'headset'
+  }
   async function reconnectGlasses() {
     if (Date.now() - watcher.lastGlassesScan < 25000) return
-    // 名册里有没有「眼镜」这个身份，以及它现在是否离线
-    const glassesEntries = Object.values(roster).filter((e) => /glasses|rg[_-]?glasses|rokid|yodaos/i.test(`${e.model || ''} ${e.name || ''}`))
+    // 名册里有没有这类设备身份，以及它现在是否离线
+    const glassesEntries = Object.values(roster).filter((e) => isTcpipDevice(e.model, e.name))
     if (!glassesEntries.length) return
     const raw = await adbDevices()
-    const onlineGlasses = raw.some((d) => d.state === 'device' && /glasses|rg[_-]?glasses|rokid|yodaos/i.test(d.model || ''))
+    const onlineGlasses = raw.some((d) => d.state === 'device' && isTcpipDevice(d.model, ''))
     if (onlineGlasses) { watcher.lastGlassesScan = Date.now(); return }
     watcher.lastGlassesScan = Date.now()
     const verify = async (addr) => {
       await adb(['connect', addr], { timeout: 8000 }).catch(() => {})
       const chk = await adb(['-s', addr, 'shell', 'getprop', 'ro.product.model'], { timeout: 6000 }).catch(() => null)
       const model = (chk && chk.stdout ? chk.stdout : '').trim()
-      if (/glasses|rg[_-]?glasses|rokid|yodaos/i.test(model)) { watchNote(addr, `眼镜已重新连接（${model || 'glasses'} @ ${addr}）`); return true }
+      if (isTcpipDevice(model, '')) { watchNote(addr, `设备已重新连接（${model || 'device'} @ ${addr}）`); return true }
       if (chk && chk.ok) await adb(['disconnect', addr], { timeout: 4000 }).catch(() => {})
       return false
     }
